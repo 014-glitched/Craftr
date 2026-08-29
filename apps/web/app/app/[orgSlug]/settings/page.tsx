@@ -2,18 +2,24 @@
 
 import { useQuery } from "@apollo/client/react";
 import { useParams } from "next/navigation";
+import { useState } from "react";
 import { CircleNotch } from "@phosphor-icons/react";
 import {
   MY_ORGANIZATIONS,
+  MY_WORKSPACES,
   ORGANIZATION_MEMBERS,
   type MyOrganizationsQuery,
+  type MyWorkspacesQuery,
   type OrganizationMembersQuery,
 } from "@/features/organizations/graphql/operations";
 import { InviteMemberForm } from "@/features/organizations/components/invite-member-form";
 import { CreateWorkspaceForm } from "@/features/workspaces/components/create-workspace-form";
+import { useTenancyStore } from "@/features/tenancy/store/workspace-context";
 
 export default function OrgSettingsPage() {
   const params = useParams<{ orgSlug: string }>();
+  const activeWorkspaceSlug = useTenancyStore((s) => s.activeWorkspaceSlug);
+  const [inviteWorkspaceId, setInviteWorkspaceId] = useState<string>("");
 
   const { data: orgData, loading: orgLoading } =
     useQuery<MyOrganizationsQuery>(MY_ORGANIZATIONS);
@@ -27,6 +33,17 @@ export default function OrgSettingsPage() {
     variables: { organizationId: org?.id ?? "" },
     skip: !org?.id,
   });
+
+  const { data: wsData } = useQuery<MyWorkspacesQuery>(MY_WORKSPACES, {
+    variables: { organizationId: org?.id ?? "", includeArchived: false },
+    skip: !org?.id,
+  });
+  const workspaces = (wsData?.myWorkspaces ?? []).filter((w) => !w.archivedAt);
+  const defaultWorkspaceId =
+    workspaces.find((w) => w.slug === activeWorkspaceSlug)?.id ??
+    workspaces[0]?.id ??
+    "";
+  const selectedInviteWorkspaceId = inviteWorkspaceId || defaultWorkspaceId;
 
   if (orgLoading) {
     return (
@@ -101,10 +118,37 @@ export default function OrgSettingsPage() {
                 Invite members
               </h3>
               <p className="mt-1 text-sm text-ink-muted">
-                Create a link to share — email delivery comes later.
+                Create a link to share — email delivery comes later. Pick a
+                workspace so the invitee joins that product space, not only the
+                organization.
               </p>
-              <div className="mt-4 max-w-lg">
-                <InviteMemberForm organizationId={org.id} />
+              <div className="mt-4 max-w-lg space-y-3">
+                {workspaces.length > 0 ? (
+                  <label className="block text-sm">
+                    <span className="mb-1.5 block text-[13px] font-medium text-ink">
+                      Workspace
+                    </span>
+                    <select
+                      value={selectedInviteWorkspaceId}
+                      onChange={(e) => setInviteWorkspaceId(e.target.value)}
+                      className="w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-sm text-ink outline-none transition-colors focus:border-brand"
+                    >
+                      {workspaces.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <p className="text-sm text-ink-faint">
+                    Create a workspace first so invites can join a space.
+                  </p>
+                )}
+                <InviteMemberForm
+                  organizationId={org.id}
+                  workspaceId={selectedInviteWorkspaceId || undefined}
+                />
               </div>
             </div>
           ) : null}

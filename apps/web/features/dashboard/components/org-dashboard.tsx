@@ -1,16 +1,17 @@
 "use client";
 
-import type { ReactNode } from "react";
 import Link from "next/link";
+import { useMemo } from "react";
 import { useQuery } from "@apollo/client/react";
 import {
   ArrowRight,
   CheckCircle,
-  CircleDashed,
-  HourglassMedium,
   Flag,
+  FolderSimple,
+  Plus,
   SquaresFour,
   UsersThree,
+  WarningCircle,
 } from "@phosphor-icons/react";
 import {
   MY_ORGANIZATIONS,
@@ -24,12 +25,23 @@ import {
   WORKSPACE_TEAMS,
   type WorkspaceTeamsQuery,
 } from "@/features/teams/graphql/operations";
-import { AppPageShell } from "@/features/app/components/app-page-shell";
+import {
+  PROJECT_TASKS,
+  WORKSPACE_PROJECTS,
+  type ProjectTasksQuery,
+  type WorkspaceProjectsQuery,
+  type TaskRow,
+} from "@/features/projects/graphql/operations";
 import {
   buildSetupItems,
   phaseCounts,
   ROADMAP_PHASES,
 } from "@/features/dashboard/data/phases";
+import {
+  dueTooltip,
+  formatDueLabel,
+  getDueState,
+} from "@/features/projects/lib/task-due";
 import { useTenancyStore } from "@/features/tenancy/store/workspace-context";
 import { useSession } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
@@ -38,6 +50,7 @@ export function OrgDashboard() {
   const { data: session } = useSession();
   const activeOrgSlug = useTenancyStore((s) => s.activeOrgSlug);
   const firstName = session?.user?.name?.split(" ")[0] ?? "there";
+  const userId = session?.user?.id ?? "";
 
   const { data: orgData, loading: orgLoading } =
     useQuery<MyOrganizationsQuery>(MY_ORGANIZATIONS);
@@ -76,18 +89,79 @@ export function OrgDashboard() {
     });
   const teams = teamsData?.workspaceTeams ?? [];
 
+  const { data: projectsData, loading: projectsLoading } =
+    useQuery<WorkspaceProjectsQuery>(WORKSPACE_PROJECTS, {
+      variables: {
+        workspaceId: primaryWorkspace?.id ?? "",
+        includeArchived: false,
+      },
+      skip: !primaryWorkspace?.id,
+    });
+  const projects = (projectsData?.workspaceProjects ?? []).filter(
+    (p) => !p.deletedAt,
+  );
+  const focusProject = projects[0] ?? null;
+
+  const { data: myTasksData, loading: myTasksLoading } =
+    useQuery<ProjectTasksQuery>(PROJECT_TASKS, {
+      variables: {
+        projectId: focusProject?.id ?? "",
+        assigneeId: userId || undefined,
+        includeDone: false,
+      },
+      skip: !focusProject?.id || !userId,
+    });
+
+  const { data: openTasksData } = useQuery<ProjectTasksQuery>(PROJECT_TASKS, {
+    variables: {
+      projectId: focusProject?.id ?? "",
+      includeDone: false,
+    },
+    skip: !focusProject?.id,
+  });
+
+  const myTasks = myTasksData?.projectTasks ?? [];
+  const openTasks = openTasksData?.projectTasks ?? [];
+
+  const attentionTasks = useMemo(() => {
+    const source = myTasks.length > 0 ? myTasks : openTasks;
+    return [...source]
+      .sort((a, b) => {
+        const ra = dueRank(a);
+        const rb = dueRank(b);
+        if (ra !== rb) return ra - rb;
+        return (a.dueAt ?? "").localeCompare(b.dueAt ?? "");
+      })
+      .slice(0, 6);
+  }, [myTasks, openTasks]);
+
+  const statusBreakdown = useMemo(
+    () => ({
+      todo: openTasks.filter((t) => t.status === "TODO").length,
+      inProgress: openTasks.filter((t) => t.status === "IN_PROGRESS").length,
+      total: openTasks.length,
+      projects: projects.length,
+    }),
+    [openTasks, projects.length],
+  );
+
   const loading =
-    orgLoading || (org && (wsLoading || membersLoading || teamsLoading));
+    orgLoading ||
+    (Boolean(org) &&
+      (wsLoading ||
+        membersLoading ||
+        teamsLoading ||
+        (Boolean(primaryWorkspace) && projectsLoading)));
 
   if (loading) {
     return (
       <div className="space-y-4">
-        <div className="h-28 animate-pulse rounded-[10px] bg-line" />
-        <div className="grid gap-3 md:grid-cols-3">
-          <div className="h-28 animate-pulse rounded-[10px] bg-line md:col-span-2" />
-          <div className="h-28 animate-pulse rounded-[10px] bg-line" />
+        <div className="h-24 animate-pulse rounded-2xl bg-line" />
+        <div className="grid gap-4 lg:grid-cols-12">
+          <div className="h-80 animate-pulse rounded-2xl bg-line lg:col-span-4" />
+          <div className="h-80 animate-pulse rounded-2xl bg-line lg:col-span-5" />
+          <div className="h-80 animate-pulse rounded-2xl bg-line lg:col-span-3" />
         </div>
-        <div className="h-48 animate-pulse rounded-[10px] bg-line" />
       </div>
     );
   }
@@ -110,399 +184,548 @@ export function OrgDashboard() {
       ? `/app/${org.slug}/workspaces`
       : `/app/${org.slug}/${primaryWorkspace!.slug}`;
 
+  const projectsHref = primaryWorkspace
+    ? `/app/${org.slug}/${primaryWorkspace.slug}/projects`
+    : `/app/${org.slug}/workspaces`;
+
   return (
-    <AppPageShell
-      accent="work"
-      meta="Dashboard"
-      title={`Hey ${firstName}`}
-      description={
-        <>
-          {org.name} at a glance: what is done, what is pending, and where the
-          product roadmap sits next.
-        </>
-      }
-      actions={
-        <Link
-          href={primaryHref}
-          className="inline-flex items-center gap-2 rounded-[10px] bg-accent px-4 py-2.5 text-sm font-semibold text-accent-fg transition-[transform,opacity] enabled:hover:opacity-90 enabled:active:scale-[0.98]"
-        >
-          {activeWorkspaces.length === 0 ? "Create workspace" : "Open workspace"}
-          <ArrowRight weight="bold" className="size-4" />
-        </Link>
-      }
-    >
-      <div className="mx-auto max-w-6xl space-y-8">
-        {/* Pulse metrics: asymmetric 5 / 4 / 3 */}
-        <section className="grid gap-3 md:grid-cols-12">
-          <MetricTile
-            className="md:col-span-5"
-            label="Pending setup"
-            value={pendingSetup.length}
-            hint={
-              pendingSetup.length === 0
-                ? "Org bootstrap looks complete"
-                : "Finish these to unlock smoother collaboration"
-            }
-            icon={<HourglassMedium weight="bold" className="size-4 text-lane-chat" />}
-            tone="chat"
-          />
-          <MetricTile
-            className="md:col-span-4"
-            label="Checklist done"
-            value={`${doneSetup.length}/${setup.length}`}
-            hint={`${activeWorkspaces.length} spaces, ${teams.length} teams, ${members.length} people`}
-            icon={<CheckCircle weight="bold" className="size-4 text-brand" />}
-            tone="work"
-          />
-          <MetricTile
-            className="md:col-span-3"
-            label="Roadmap done"
-            value={`${counts.done}/${counts.total}`}
-            hint={
-              currentPhase
-                ? `Now building: ${currentPhase.name}`
-                : "All phases complete"
-            }
-            icon={<Flag weight="bold" className="size-4 text-lane-docs" />}
-            tone="docs"
-          />
-        </section>
-
-        {/* Current phase callout + pending checklist */}
-        <section className="grid gap-4 lg:grid-cols-[1.15fr_0.85fr]">
-          <div className="relative overflow-hidden rounded-[10px] border border-line bg-surface p-6 shadow-[var(--shadow-soft)] md:p-8">
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-0 bg-gradient-to-br from-lane-work/20 via-transparent to-lane-docs/10"
-            />
-            <div className="relative">
-              <p className="text-xs font-medium text-ink-faint">Up next</p>
-              <h2 className="mt-2 font-display text-3xl tracking-[-0.045em] text-ink md:text-4xl">
-                {currentPhase?.name ?? "Ship"}
-              </h2>
-              <p className="mt-3 max-w-[42ch] text-sm text-ink-muted">
-                {currentPhase
-                  ? `${currentPhase.blurb}. Projects and tasks are the next vertical slice after teams.`
-                  : "Roadmap complete for the current plan."}
-              </p>
-              <div className="mt-6 flex flex-wrap gap-2">
-                <Link
-                  href={`/app/${org.slug}/teams`}
-                  className="inline-flex items-center gap-2 rounded-[10px] border border-line bg-canvas px-3 py-2 text-sm font-medium text-ink transition-[transform,colors] hover:border-line-strong enabled:active:scale-[0.98]"
-                >
-                  <UsersThree weight="bold" className="size-4 text-lane-docs" />
-                  Teams ready
-                </Link>
-                <Link
-                  href={`/app/${org.slug}/workspaces`}
-                  className="inline-flex items-center gap-2 rounded-[10px] border border-line bg-canvas px-3 py-2 text-sm font-medium text-ink transition-[transform,colors] hover:border-line-strong enabled:active:scale-[0.98]"
-                >
-                  <SquaresFour weight="bold" className="size-4 text-brand" />
-                  Workspaces
-                </Link>
-              </div>
-            </div>
-          </div>
-
-          <div className="rounded-[10px] border border-line bg-surface p-5 shadow-[var(--shadow-soft)] md:p-6">
-            <div className="flex items-baseline justify-between gap-2">
-              <h2 className="font-display text-lg tracking-[-0.03em] text-ink">
-                Your checklist
-              </h2>
-              <span className="font-mono text-[11px] text-ink-faint">
-                {doneSetup.length}/{setup.length}
-              </span>
-            </div>
-            <ul className="mt-4 space-y-3">
-              {setup.map((item) => (
-                <li key={item.id}>
-                  <Link
-                    href={item.href}
-                    className={cn(
-                      "flex items-start gap-3 rounded-[10px] border px-3 py-3 transition-[transform,border-color,background-color]",
-                      item.done
-                        ? "border-transparent bg-canvas/70"
-                        : "border-line bg-canvas hover:border-line-strong",
-                      "enabled:active:scale-[0.99]",
-                    )}
-                  >
-                    {item.done ? (
-                      <CheckCircle
-                        weight="fill"
-                        className="mt-0.5 size-4 shrink-0 text-brand"
-                      />
-                    ) : (
-                      <CircleDashed
-                        weight="bold"
-                        className="mt-0.5 size-4 shrink-0 text-lane-chat"
-                      />
-                    )}
-                    <span className="min-w-0 flex-1">
-                      <span
-                        className={cn(
-                          "block text-sm font-medium",
-                          item.done ? "text-ink-muted line-through" : "text-ink",
-                        )}
-                      >
-                        {item.label}
-                      </span>
-                      <span className="mt-0.5 block text-xs text-ink-faint">
-                        {item.done ? "Done" : item.detail}
-                      </span>
-                    </span>
-                    {!item.done ? (
-                      <ArrowRight
-                        weight="bold"
-                        className="mt-1 size-3.5 shrink-0 text-ink-faint"
-                      />
-                    ) : null}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
-
-        {/* Live org snapshot */}
-        <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <StatChip
-            label="Active spaces"
-            value={activeWorkspaces.length}
-            href={`/app/${org.slug}/workspaces`}
-          />
-          <StatChip
-            label="Archived"
-            value={archivedWorkspaces.length}
-            href={`/app/${org.slug}/workspaces`}
-          />
-          <StatChip
-            label="Teams"
-            value={teams.length}
-            hint={
-              primaryWorkspace
-                ? `in ${primaryWorkspace.name}`
-                : "needs a workspace"
-            }
-            href={`/app/${org.slug}/teams`}
-          />
-          <StatChip
-            label="Members"
-            value={members.length}
-            href={`/app/${org.slug}/settings`}
-          />
-        </section>
-
-        {/* Phase journey */}
-        <section className="rounded-[10px] border border-line bg-surface p-5 shadow-[var(--shadow-soft)] md:p-7">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h2 className="font-display text-xl tracking-[-0.03em] text-ink">
-                Product phases
-              </h2>
-              <p className="mt-1 max-w-[48ch] text-sm text-ink-muted">
-                Shipped through Teams. Next up is Projects, then Kanban and the
-                collaboration stack.
-              </p>
-            </div>
-            <p className="font-mono text-[11px] text-ink-faint">
-              {counts.done} done, {counts.upcoming} ahead
+    <div className="-mx-6 -my-6 flex min-h-[calc(100dvh-3.5rem)] flex-col md:-mx-10 md:-my-10">
+      <header className="relative overflow-hidden border-b border-line bg-surface px-6 py-8 md:px-10 md:py-9">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 bg-gradient-to-br from-lane-work/25 via-transparent to-lane-docs/10"
+        />
+        <div className="relative flex flex-wrap items-end justify-between gap-4">
+          <div className="min-w-0 max-w-2xl">
+            <p className="text-sm text-ink-faint">{org.name}</p>
+            <h1 className="mt-1 font-display text-3xl tracking-[-0.045em] text-ink md:text-4xl lg:text-[2.75rem]">
+              Hey {firstName}
+            </h1>
+            <p className="mt-2 max-w-[48ch] text-sm text-ink-muted">
+              Track workspaces, teams, and tasks in one place.
             </p>
           </div>
-
-          <ol className="mt-6 grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-8 xl:grid-cols-[repeat(15,minmax(0,1fr))]">
-            {ROADMAP_PHASES.map((phase) => {
-              const href =
-                phase.href && org
-                  ? `/app/${org.slug}/${phase.href}`
-                  : undefined;
-              const body = (
-                <>
-                  <span className="font-mono text-[10px] text-ink-faint">
-                    P{phase.id}
-                  </span>
-                  <span className="mt-1 block truncate text-[11px] font-medium leading-tight text-ink sm:text-xs">
-                    {phase.name}
-                  </span>
-                </>
-              );
-              return (
-                <li key={phase.id}>
-                  {href ? (
-                    <Link
-                      href={href}
-                      title={phase.blurb}
-                      className={cn(
-                        "flex h-full min-h-[4.5rem] flex-col rounded-[10px] border px-2 py-2 transition-[transform,border-color] enabled:active:scale-[0.98]",
-                        phaseTone(phase.status),
-                      )}
-                    >
-                      {body}
-                    </Link>
-                  ) : (
-                    <div
-                      title={phase.blurb}
-                      className={cn(
-                        "flex h-full min-h-[4.5rem] flex-col rounded-[10px] border px-2 py-2",
-                        phaseTone(phase.status),
-                      )}
-                    >
-                      {body}
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-
-          <div className="mt-5 flex flex-wrap gap-4 text-xs text-ink-faint">
-            <LegendDot className="bg-brand" label="Done" />
-            <LegendDot className="bg-lane-chat" label="Current" />
-            <LegendDot className="bg-line-strong" label="Upcoming" />
-          </div>
-        </section>
-
-        {/* What else to add later */}
-        <section className="grid gap-3 md:grid-cols-[1fr_1.2fr]">
-          <div className="rounded-[10px] border border-dashed border-line bg-canvas/80 p-5">
-            <h2 className="font-display text-lg tracking-[-0.03em] text-ink">
-              Coming onto this board
-            </h2>
-            <ul className="mt-3 space-y-2 text-sm text-ink-muted">
-              <li>Open tasks vs completed (Phase 4)</li>
-              <li>Kanban WIP by column (Phase 5)</li>
-              <li>Unread notifications (Phase 6)</li>
-              <li>Recent docs and files (Phases 7-8)</li>
-            </ul>
-          </div>
-          <div className="rounded-[10px] border border-line bg-surface p-5 shadow-[var(--shadow-soft)]">
-            <h2 className="font-display text-lg tracking-[-0.03em] text-ink">
-              Jump back in
-            </h2>
-            <div className="mt-4 grid gap-2 sm:grid-cols-3">
-              {[
-                {
-                  href: `/app/${org.slug}/workspaces`,
-                  label: "Workspaces",
-                  hint: `${activeWorkspaces.length} active`,
-                },
-                {
-                  href: `/app/${org.slug}/teams`,
-                  label: "Teams",
-                  hint: `${teams.length} groups`,
-                },
-                {
-                  href: `/app/${org.slug}/audit`,
-                  label: "Audit",
-                  hint: "Owner trail",
-                },
-              ].map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className="rounded-[10px] border border-line bg-canvas px-3 py-3 transition-[transform,border-color] hover:border-line-strong enabled:active:scale-[0.98]"
-                >
-                  <p className="text-sm font-medium text-ink">{item.label}</p>
-                  <p className="mt-1 text-xs text-ink-faint">{item.hint}</p>
-                </Link>
-              ))}
-            </div>
-          </div>
-        </section>
-      </div>
-    </AppPageShell>
-  );
-}
-
-function phaseTone(status: "done" | "current" | "upcoming") {
-  if (status === "done") {
-    return "border-brand/30 bg-brand-soft/70";
-  }
-  if (status === "current") {
-    return "border-lane-chat/40 bg-lane-chat/10 ring-1 ring-lane-chat/30";
-  }
-  return "border-line bg-canvas text-ink-muted";
-}
-
-function LegendDot({ className, label }: { className: string; label: string }) {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <span className={cn("size-1.5 rounded-full", className)} />
-      {label}
-    </span>
-  );
-}
-
-function MetricTile({
-  label,
-  value,
-  hint,
-  icon,
-  tone,
-  className,
-}: {
-  label: string;
-  value: string | number;
-  hint: string;
-  icon: ReactNode;
-  tone: "work" | "docs" | "chat";
-  className?: string;
-}) {
-  const wash =
-    tone === "docs"
-      ? "from-lane-docs/15"
-      : tone === "chat"
-        ? "from-lane-chat/15"
-        : "from-lane-work/15";
-
-  return (
-    <div
-      className={cn(
-        "relative overflow-hidden rounded-[10px] border border-line bg-surface p-5 shadow-[var(--shadow-soft)]",
-        className,
-      )}
-    >
-      <div
-        aria-hidden
-        className={cn(
-          "pointer-events-none absolute inset-0 bg-gradient-to-br to-transparent",
-          wash,
-        )}
-      />
-      <div className="relative">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-xs font-medium text-ink-faint">{label}</p>
-          {icon}
+          <Link
+            href={primaryHref}
+            className="inline-flex items-center gap-2 rounded-[10px] bg-accent px-4 py-2.5 text-sm font-semibold text-accent-fg transition-[transform,opacity] hover:opacity-90 active:scale-[0.98]"
+          >
+            {activeWorkspaces.length === 0
+              ? "Create workspace"
+              : "Open workspace"}
+            <ArrowRight weight="bold" className="size-4" />
+          </Link>
         </div>
-        <p className="mt-3 font-display text-4xl tracking-[-0.05em] text-ink">
-          {value}
-        </p>
-        <p className="mt-2 text-xs text-ink-muted">{hint}</p>
+      </header>
+
+      <div className="relative flex-1 px-6 py-8 md:px-10 md:py-10">
+        <div className="mx-auto grid max-w-6xl gap-4 lg:grid-cols-12">
+          <section className="flex flex-col rounded-2xl border border-line bg-surface p-5 shadow-(--shadow-soft) lg:col-span-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-lg tracking-[-0.03em] text-ink">
+                My tasks
+              </h2>
+              <Link
+                href={
+                  focusProject
+                    ? `${projectsHref}/${focusProject.slug}`
+                    : projectsHref
+                }
+                className="inline-flex size-8 items-center justify-center rounded-full border border-line text-ink-muted transition-colors hover:bg-canvas hover:text-ink"
+                aria-label="Open projects"
+              >
+                <Plus weight="bold" className="size-3.5" />
+              </Link>
+            </div>
+            <p className="mt-1 text-xs text-ink-faint">
+              {myTasks.length > 0
+                ? `Assigned to you${focusProject ? ` in ${focusProject.name}` : ""}`
+                : focusProject
+                  ? `Open work in ${focusProject.name}`
+                  : "Create a project to track tasks"}
+            </p>
+
+            <div className="mt-4 min-h-0 flex-1 space-y-2">
+              {myTasksLoading && focusProject ? (
+                <div className="space-y-2">
+                  <div className="h-16 animate-pulse rounded-[14px] bg-line" />
+                  <div className="h-16 animate-pulse rounded-[14px] bg-line" />
+                </div>
+              ) : attentionTasks.length === 0 ? (
+                <div className="rounded-[14px] border border-dashed border-line bg-canvas px-4 py-8 text-center text-sm text-ink-muted">
+                  {focusProject
+                    ? "No open tasks need attention."
+                    : "No projects yet in this workspace."}
+                </div>
+              ) : (
+                attentionTasks.map((task) => (
+                  <TaskAttentionCard
+                    key={task.id}
+                    task={task}
+                    href={
+                      focusProject
+                        ? `${projectsHref}/${focusProject.slug}`
+                        : projectsHref
+                    }
+                  />
+                ))
+              )}
+            </div>
+          </section>
+
+          <div className="flex flex-col gap-4 lg:col-span-5">
+            <section className="rounded-2xl border border-line bg-surface p-5 shadow-(--shadow-soft)">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h2 className="font-display text-lg tracking-[-0.03em] text-ink">
+                    Projects overview
+                  </h2>
+                  <p className="mt-1 text-xs text-ink-faint">
+                    {primaryWorkspace
+                      ? primaryWorkspace.name
+                      : "Pick a workspace to see projects"}
+                  </p>
+                </div>
+                <Link
+                  href={projectsHref}
+                  className="text-ink-faint transition-colors hover:text-ink"
+                  aria-label="Open projects"
+                >
+                  <ArrowRight weight="bold" className="size-4" />
+                </Link>
+              </div>
+
+              <div className="mt-6 flex flex-col items-center gap-6 sm:flex-row sm:items-center">
+                <PhaseRing
+                  done={counts.done}
+                  current={counts.current}
+                  upcoming={counts.upcoming}
+                />
+                <ul className="w-full space-y-2.5 text-sm">
+                  <LegendRow
+                    color="bg-brand"
+                    label="Phases done"
+                    value={counts.done}
+                  />
+                  <LegendRow
+                    color="bg-lane-chat"
+                    label="Building now"
+                    value={counts.current}
+                  />
+                  <LegendRow
+                    color="bg-line-strong"
+                    label="Upcoming"
+                    value={counts.upcoming}
+                  />
+                  <LegendRow
+                    color="bg-ink-muted"
+                    label="Active projects"
+                    value={statusBreakdown.projects}
+                  />
+                </ul>
+              </div>
+
+              {focusProject ? (
+                <p className="mt-5 border-t border-line pt-4 text-xs text-ink-muted">
+                  Open in {focusProject.name}: {statusBreakdown.inProgress}{" "}
+                  in progress, {statusBreakdown.todo} to do
+                  {statusBreakdown.total === 0 ? " (empty board)" : ""}.
+                </p>
+              ) : null}
+            </section>
+
+            <section className="rounded-2xl border border-line bg-surface p-5 shadow-(--shadow-soft)">
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="font-display text-lg tracking-[-0.03em] text-ink">
+                  Setup progress
+                </h2>
+                <span className="font-mono text-[11px] text-ink-faint">
+                  {doneSetup.length}/{setup.length}
+                </span>
+              </div>
+              <ul className="mt-4 space-y-3">
+                {setup.map((item) => (
+                  <li key={item.id}>
+                    <Link href={item.href} className="block">
+                      <div className="mb-1.5 flex items-center justify-between gap-2 text-sm">
+                        <span
+                          className={cn(
+                            "font-medium",
+                            item.done ? "text-ink-muted" : "text-ink",
+                          )}
+                        >
+                          {item.label}
+                        </span>
+                        <span className="font-mono text-[11px] text-ink-faint">
+                          {item.done ? "Done" : "Todo"}
+                        </span>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-canvas">
+                        <div
+                          className={cn(
+                            "h-full rounded-full transition-[width]",
+                            item.done ? "w-full bg-brand" : "w-1/4 bg-lane-chat",
+                          )}
+                        />
+                      </div>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              {currentPhase ? (
+                <p className="mt-4 flex items-start gap-2 text-xs text-ink-muted">
+                  <Flag
+                    weight="bold"
+                    className="mt-0.5 size-3.5 shrink-0 text-brand"
+                  />
+                  Next product focus: {currentPhase.name}. {currentPhase.blurb}.
+                </p>
+              ) : null}
+            </section>
+          </div>
+
+          <div className="flex flex-col gap-4 lg:col-span-3">
+            <section className="rounded-2xl border border-line bg-surface p-5 shadow-(--shadow-soft)">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display text-base tracking-[-0.03em] text-ink">
+                  Workspaces
+                </h2>
+                <Link
+                  href={`/app/${org.slug}/workspaces`}
+                  className="text-xs font-medium text-brand hover:underline"
+                >
+                  All
+                </Link>
+              </div>
+              <ul className="mt-3 space-y-2">
+                {activeWorkspaces.slice(0, 4).map((ws) => (
+                  <li key={ws.id}>
+                    <Link
+                      href={`/app/${org.slug}/${ws.slug}`}
+                      className="flex items-center gap-2.5 rounded-[12px] border border-line bg-canvas px-3 py-2.5 text-sm transition-[transform,border-color] hover:border-line-strong active:scale-[0.99]"
+                    >
+                      <SquaresFour
+                        weight="bold"
+                        className="size-4 shrink-0 text-brand"
+                      />
+                      <span className="min-w-0 flex-1 truncate font-medium text-ink">
+                        {ws.name}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+                {activeWorkspaces.length === 0 ? (
+                  <li className="rounded-[12px] border border-dashed border-line px-3 py-4 text-sm text-ink-faint">
+                    No workspaces yet
+                  </li>
+                ) : null}
+              </ul>
+              {archivedWorkspaces.length > 0 ? (
+                <p className="mt-3 text-[11px] text-ink-faint">
+                  {archivedWorkspaces.length} archived
+                </p>
+              ) : null}
+            </section>
+
+            <section className="rounded-2xl border border-line bg-surface p-5 shadow-(--shadow-soft)">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display text-base tracking-[-0.03em] text-ink">
+                  Teams
+                </h2>
+                <Link
+                  href={`/app/${org.slug}/teams`}
+                  className="text-xs font-medium text-brand hover:underline"
+                >
+                  Manage
+                </Link>
+              </div>
+              <ul className="mt-3 space-y-2">
+                {teams.slice(0, 4).map((team) => (
+                  <li key={team.id}>
+                    <Link
+                      href={`/app/${org.slug}/teams?team=${team.slug}`}
+                      className="flex items-center gap-2.5 rounded-[12px] border border-line bg-canvas px-3 py-2.5 text-sm transition-[transform,border-color] hover:border-line-strong active:scale-[0.99]"
+                    >
+                      <UsersThree
+                        weight="bold"
+                        className="size-4 shrink-0 text-lane-docs"
+                      />
+                      <span className="min-w-0 flex-1 truncate font-medium text-ink">
+                        {team.name}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+                {teams.length === 0 ? (
+                  <li className="rounded-[12px] border border-dashed border-line px-3 py-4 text-sm text-ink-faint">
+                    {primaryWorkspace
+                      ? "No teams in this workspace"
+                      : "Needs a workspace first"}
+                  </li>
+                ) : null}
+              </ul>
+            </section>
+
+            <section className="rounded-2xl border border-line bg-surface p-5 shadow-(--shadow-soft)">
+              <h2 className="font-display text-base tracking-[-0.03em] text-ink">
+                Snapshot
+              </h2>
+              <dl className="mt-3 grid grid-cols-2 gap-2">
+                <SnapStat label="People" value={members.length} />
+                <SnapStat label="Pending" value={pendingSetup.length} />
+                <SnapStat label="Projects" value={projects.length} />
+                <SnapStat label="Teams" value={teams.length} />
+              </dl>
+              <div className="mt-4 grid gap-2">
+                <QuickLink
+                  href={`/app/${org.slug}/settings`}
+                  label="Settings & members"
+                />
+                <QuickLink href={`/app/${org.slug}/audit`} label="Audit trail" />
+                <QuickLink href={projectsHref} label="Projects" />
+              </div>
+            </section>
+          </div>
+
+          <section className="rounded-2xl border border-line bg-surface p-5 shadow-(--shadow-soft) lg:col-span-12">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h2 className="font-display text-lg tracking-[-0.03em] text-ink">
+                  Product phases
+                </h2>
+                <p className="mt-1 text-sm text-ink-muted">
+                  {counts.done} done - {counts.upcoming} ahead
+                </p>
+              </div>
+            </div>
+            <ol className="mt-4 flex gap-2 overflow-x-auto pb-1">
+              {ROADMAP_PHASES.map((phase) => {
+                const href =
+                  phase.href && org
+                    ? `/app/${org.slug}/${phase.href}`
+                    : undefined;
+                const body = (
+                  <>
+                    <span className="font-mono text-[10px] text-ink-faint">
+                      P{phase.id}
+                    </span>
+                    <span className="mt-1 block truncate text-[11px] font-medium text-ink">
+                      {phase.name}
+                    </span>
+                  </>
+                );
+                const cls = cn(
+                  "flex min-h-[4.25rem] w-[5.5rem] shrink-0 flex-col rounded-[12px] border px-2 py-2",
+                  phase.status === "done" && "border-brand/30 bg-brand-soft/70",
+                  phase.status === "current" &&
+                    "border-lane-chat/40 bg-lane-chat/10 ring-1 ring-lane-chat/25",
+                  phase.status === "upcoming" &&
+                    "border-line bg-canvas text-ink-muted",
+                );
+                return (
+                  <li key={phase.id}>
+                    {href ? (
+                      <Link
+                        href={href}
+                        title={phase.blurb}
+                        className={cn(
+                          cls,
+                          "transition-[transform,border-color] active:scale-[0.98]",
+                        )}
+                      >
+                        {body}
+                      </Link>
+                    ) : (
+                      <div title={phase.blurb} className={cls}>
+                        {body}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        </div>
       </div>
     </div>
   );
 }
 
-function StatChip({
-  label,
-  value,
-  hint,
+function dueRank(task: TaskRow) {
+  const state = getDueState(task.dueAt, task.status);
+  if (state === "overdue") return 0;
+  if (state === "soon") return 1;
+  return 2;
+}
+
+function TaskAttentionCard({
+  task,
   href,
 }: {
-  label: string;
-  value: number;
-  hint?: string;
+  task: TaskRow;
   href: string;
 }) {
+  const state = getDueState(task.dueAt, task.status);
+  const tip = dueTooltip(state, task.dueAt);
+  const dueLabel = formatDueLabel(task.dueAt);
+
   return (
     <Link
       href={href}
-      className="rounded-[10px] border border-line bg-surface px-4 py-4 shadow-[var(--shadow-soft)] transition-[transform,border-color] hover:border-line-strong enabled:active:scale-[0.99]"
+      title={tip}
+      className={cn(
+        "flex items-start gap-3 rounded-[14px] border px-3.5 py-3 transition-[transform,border-color] active:scale-[0.99]",
+        state === "overdue"
+          ? "border-danger/25 bg-danger-soft/60"
+          : state === "soon"
+            ? "border-brand/25 bg-brand-soft/50"
+            : "border-line bg-canvas hover:border-line-strong",
+      )}
     >
-      <p className="text-xs text-ink-faint">{label}</p>
-      <p className="mt-2 font-display text-2xl tracking-[-0.04em] text-ink">
+      <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-surface">
+        {state === "overdue" ? (
+          <WarningCircle weight="fill" className="size-4 text-danger" />
+        ) : (
+          <FolderSimple weight="bold" className="size-4 text-brand" />
+        )}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium text-ink">
+          {task.title}
+        </span>
+        <span className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-ink-faint">
+          <span>{task.status.replace("_", " ")}</span>
+          {dueLabel ? (
+            <span
+              className={cn(
+                state === "overdue" && "font-medium text-danger",
+                state === "soon" && "font-medium text-brand",
+              )}
+            >
+              {state === "overdue" ? "Overdue - " : "Due - "}
+              {dueLabel}
+            </span>
+          ) : null}
+        </span>
+      </span>
+      <CheckCircle
+        weight="bold"
+        className="mt-1 size-4 shrink-0 text-ink-faint"
+        aria-hidden
+      />
+    </Link>
+  );
+}
+
+function PhaseRing({
+  done,
+  current,
+  upcoming,
+}: {
+  done: number;
+  current: number;
+  upcoming: number;
+}) {
+  const total = Math.max(done + current + upcoming, 1);
+  const r = 42;
+  const c = 2 * Math.PI * r;
+  const dLen = (done / total) * c;
+  const curLen = (current / total) * c;
+  const upLen = (upcoming / total) * c;
+
+  return (
+    <div className="relative size-[8.5rem] shrink-0">
+      <svg viewBox="0 0 100 100" className="size-full -rotate-90">
+        <circle
+          cx="50"
+          cy="50"
+          r={r}
+          fill="none"
+          stroke="var(--line)"
+          strokeWidth="10"
+        />
+        <circle
+          cx="50"
+          cy="50"
+          r={r}
+          fill="none"
+          stroke="var(--brand)"
+          strokeWidth="10"
+          strokeDasharray={`${dLen} ${c - dLen}`}
+          strokeLinecap="round"
+        />
+        <circle
+          cx="50"
+          cy="50"
+          r={r}
+          fill="none"
+          stroke="var(--lane-chat)"
+          strokeWidth="10"
+          strokeDasharray={`${curLen} ${c - curLen}`}
+          strokeDashoffset={-dLen}
+          strokeLinecap="round"
+        />
+        <circle
+          cx="50"
+          cy="50"
+          r={r}
+          fill="none"
+          stroke="var(--ink-faint)"
+          strokeWidth="10"
+          strokeDasharray={`${upLen} ${c - upLen}`}
+          strokeDashoffset={-(dLen + curLen)}
+          strokeLinecap="round"
+          opacity={0.45}
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="font-display text-2xl tracking-[-0.04em] text-ink">
+          {done}
+        </span>
+        <span className="text-[10px] text-ink-faint">done</span>
+      </div>
+    </div>
+  );
+}
+
+function LegendRow({
+  color,
+  label,
+  value,
+}: {
+  color: string;
+  label: string;
+  value: number;
+}) {
+  return (
+    <li className="flex items-center justify-between gap-3">
+      <span className="inline-flex items-center gap-2 text-ink-muted">
+        <span className={cn("size-2 rounded-full", color)} />
+        {label}
+      </span>
+      <span className="font-mono text-xs text-ink">{value}</span>
+    </li>
+  );
+}
+
+function SnapStat({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded-[12px] bg-canvas px-3 py-2.5">
+      <dt className="text-[11px] text-ink-faint">{label}</dt>
+      <dd className="mt-0.5 font-display text-xl tracking-[-0.04em] text-ink">
         {value}
-      </p>
-      {hint ? <p className="mt-1 text-[11px] text-ink-faint">{hint}</p> : null}
+      </dd>
+    </div>
+  );
+}
+
+function QuickLink({ href, label }: { href: string; label: string }) {
+  return (
+    <Link
+      href={href}
+      className="flex items-center justify-between rounded-[10px] border border-line px-3 py-2 text-sm text-ink-muted transition-colors hover:bg-canvas hover:text-ink"
+    >
+      {label}
+      <ArrowRight weight="bold" className="size-3.5" />
     </Link>
   );
 }

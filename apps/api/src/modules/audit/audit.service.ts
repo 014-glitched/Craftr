@@ -124,6 +124,30 @@ export class AuditService {
     return this.mapRows(rows);
   }
 
+  async listForTaskEntity(taskId: string, limit = 40) {
+    const take = Math.min(Math.max(limit, 1), 100);
+    const rows = await this.prisma.auditLog.findMany({
+      where: {
+        entityId: taskId,
+        action: {
+          in: [
+            AuditAction.TASK_CREATED,
+            AuditAction.TASK_UPDATED,
+            AuditAction.TASK_ASSIGNEE_ADDED,
+            AuditAction.TASK_ASSIGNEE_REMOVED,
+            AuditAction.TASK_DELETED,
+          ],
+        },
+      },
+      include: {
+        actor: { select: { id: true, name: true, email: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      take,
+    });
+    return this.mapRows(rows);
+  }
+
   private mapRows(
     rows: Array<{
       id: string;

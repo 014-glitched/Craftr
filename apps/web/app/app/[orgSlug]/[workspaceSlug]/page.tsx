@@ -150,6 +150,8 @@ export default function WorkspacePage() {
     <WorkspaceHome
       workspaceName={ws.name}
       orgName={org?.name ?? params.orgSlug}
+      orgSlug={params.orgSlug}
+      workspaceSlug={params.workspaceSlug}
     />
   );
 }

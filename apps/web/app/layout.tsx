@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { JetBrains_Mono, Manrope, Syne } from "next/font/google";
+import { THEME_BOOT_SCRIPT } from "@/features/theme/theme-boot";
+import { RootProviders } from "@/app/root-providers";
 import "./globals.css";
 
 const manrope = Manrope({
@@ -36,9 +38,15 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${manrope.variable} ${syne.variable} ${jetbrains.variable} h-full`}
     >
-      <body className="min-h-full font-sans antialiased">{children}</body>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+      </head>
+      <body className="min-h-full bg-canvas font-sans text-ink antialiased">
+        <RootProviders>{children}</RootProviders>
+      </body>
     </html>
   );
 }

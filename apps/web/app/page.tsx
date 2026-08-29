@@ -29,7 +29,7 @@ const lanes = [
 
 export default function HomePage() {
   return (
-    <div className="relative min-h-screen overflow-hidden bg-canvas text-ink">
+    <div className="relative flex h-dvh flex-col overflow-hidden bg-canvas text-ink">
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 animate-auth-fade"
@@ -39,10 +39,10 @@ export default function HomePage() {
         }}
       />
 
-      <header className="relative mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-6">
+      <header className="relative mx-auto flex w-full max-w-6xl shrink-0 items-center justify-between px-6 py-4 sm:py-5">
         <Link
           href="/"
-          className="font-display text-[1.65rem] tracking-[-0.04em] text-ink"
+          className="font-display text-[1.5rem] tracking-[-0.04em] text-ink sm:text-[1.65rem]"
         >
           Craftr
         </Link>
@@ -63,7 +63,7 @@ export default function HomePage() {
         </nav>
       </header>
 
-      <main className="relative mx-auto flex w-full max-w-6xl flex-col gap-14 px-6 pb-24 pt-14 md:pt-20">
+      <main className="relative mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col justify-center gap-8 px-6 py-4 sm:gap-10 sm:py-6">
         <div className="auth-stagger max-w-3xl">
           <div className="inline-flex items-center gap-2 rounded-full border border-line bg-surface/80 px-3 py-1.5">
             <span className="flex gap-1">
@@ -75,18 +75,18 @@ export default function HomePage() {
               One-stop engineering platform
             </p>
           </div>
-          <h1 className="mt-6 font-display text-[2.85rem] leading-[1.02] tracking-[-0.045em] text-ink sm:text-6xl md:text-[4.1rem]">
+          <h1 className="mt-4 font-display text-[clamp(2.25rem,6vw,3.75rem)] leading-[1.02] tracking-[-0.045em] text-ink sm:mt-5">
             Craftr
           </h1>
-          <p className="mt-3 font-display text-2xl leading-snug tracking-[-0.03em] text-ink/85 sm:text-3xl">
+          <p className="mt-2 font-display text-[clamp(1.25rem,2.8vw,1.75rem)] leading-snug tracking-[-0.03em] text-ink/85">
             Every lane of engineering work. One workspace.
           </p>
-          <p className="mt-5 max-w-xl text-base text-ink-muted sm:text-lg">
+          <p className="mt-3 max-w-xl text-sm text-ink-muted sm:mt-4 sm:text-base">
             Stop hopping between trackers, docs, and chat. Craftr keeps shipping
             work color-coded and connected so your team always knows what
             belongs where.
           </p>
-          <div className="mt-8 flex flex-wrap items-center gap-3">
+          <div className="mt-6 flex flex-wrap items-center gap-3 sm:mt-7">
             <Link
               href="/signup"
               className="inline-flex items-center gap-2 rounded-lg bg-accent px-5 py-2.5 text-sm font-semibold text-accent-fg transition-[transform,opacity] hover:opacity-90 active:scale-[0.98]"
@@ -103,11 +103,11 @@ export default function HomePage() {
           </div>
         </div>
 
-        <div className="animate-auth-rise grid max-w-4xl grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="animate-auth-rise grid max-w-4xl shrink-0 grid-cols-1 gap-3 sm:grid-cols-3">
           {lanes.map(({ title, body, color, Icon }) => (
             <div
               key={title}
-              className="rounded-2xl border border-line bg-surface p-5 transition-transform hover:-translate-y-0.5"
+              className="rounded-2xl border border-line bg-surface p-4 transition-transform hover:-translate-y-0.5 sm:p-5"
             >
               <div className="flex items-center gap-2.5">
                 <span className={`size-2 rounded-full ${color}`} />
@@ -115,10 +115,12 @@ export default function HomePage() {
                   <Icon weight="bold" className="size-4 text-ink" />
                 </span>
               </div>
-              <p className="mt-4 font-display text-lg tracking-[-0.03em] text-ink">
+              <p className="mt-3 font-display text-lg tracking-[-0.03em] text-ink sm:mt-4">
                 {title}
               </p>
-              <p className="mt-2 text-sm leading-relaxed text-ink-muted">{body}</p>
+              <p className="mt-1.5 text-sm leading-relaxed text-ink-muted sm:mt-2">
+                {body}
+              </p>
             </div>
           ))}
         </div>

@@ -7,17 +7,37 @@ type AcceptInvitationPayload {
   workspace: WorkspaceRefModel
 }
 
+input AddProjectMemberInput {
+  projectId: ID!
+  userId: ID!
+}
+
+input AddTaskAssigneeInput {
+  taskId: ID!
+  userId: ID!
+}
+
 input AddTeamMemberInput {
   role: MemberRole! = MEMBER
   teamId: ID!
   userId: ID!
 }
 
+input AddWorkspaceMemberInput {
+  role: MemberRole! = MEMBER
+  userId: ID!
+  workspaceId: ID!
+}
+
+input ArchiveProjectInput {
+  projectId: ID!
+}
+
 input ArchiveWorkspaceInput {
   workspaceId: ID!
 }
 
-"""Append-only audit event kinds for tenancy and teams"""
+"""Append-only audit event kinds for tenancy, teams, and work"""
 enum AuditAction {
   INVITATION_CREATED
   ORG_MEMBER_REMOVED
@@ -26,12 +46,24 @@ enum AuditAction {
   OWNERSHIP_DECLINED
   OWNERSHIP_OFFERED
   OWNERSHIP_REQUESTED
+  PROJECT_ARCHIVED
+  PROJECT_CREATED
+  PROJECT_MEMBER_ADDED
+  PROJECT_MEMBER_REMOVED
+  PROJECT_RESTORED
+  PROJECT_UPDATED
+  TASK_ASSIGNEE_ADDED
+  TASK_ASSIGNEE_REMOVED
+  TASK_CREATED
+  TASK_DELETED
+  TASK_UPDATED
   TEAM_CREATED
   TEAM_MEMBER_ADDED
   TEAM_MEMBER_REMOVED
   TEAM_UPDATED
   WORKSPACE_ARCHIVED
   WORKSPACE_CREATED
+  WORKSPACE_MEMBER_ADDED
   WORKSPACE_RESTORED
   WORKSPACE_UPDATED
 }
@@ -75,6 +107,24 @@ type CreateOrganizationPayload {
   organization: OrganizationModel!
 }
 
+input CreateProjectInput {
+  description: String
+  memberUserIds: [ID!]
+  name: String!
+  slug: String
+  workspaceId: ID!
+}
+
+input CreateTaskInput {
+  assigneeUserIds: [ID!]
+  description: String
+  dueAt: DateTime
+  priority: TaskPriority
+  projectId: ID!
+  status: TaskStatus
+  title: String!
+}
+
 input CreateTeamInput {
   name: String!
   slug: String
@@ -98,6 +148,10 @@ input CreateWorkspaceInput {
 A date-time string at UTC, such as 2019-12-03T09:54:33Z, compliant with the date-time format.
 """
 scalar DateTime
+
+input DeleteTaskInput {
+  taskId: ID!
+}
 
 type InvitationModel {
   email: String!
@@ -125,21 +179,41 @@ enum MemberRole {
   OWNER
 }
 
+input MoveTaskInput {
+  afterTaskId: ID
+  beforeTaskId: ID
+  status: TaskStatus!
+  taskId: ID!
+}
+
 type Mutation {
   acceptInvitation(token: String!): AcceptInvitationPayload!
+  addProjectMember(input: AddProjectMemberInput!): [ProjectMemberModel!]!
+  addTaskAssignee(input: AddTaskAssigneeInput!): TaskModel!
   addTeamMember(input: AddTeamMemberInput!): TeamMemberModel!
+  addWorkspaceMember(input: AddWorkspaceMemberInput!): WorkspaceMemberModel!
+  archiveProject(input: ArchiveProjectInput!): ProjectModel!
   archiveWorkspace(input: ArchiveWorkspaceInput!): WorkspaceModel!
   cancelTeamOwnershipChange(input: CancelTeamOwnershipChangeInput!): TeamOwnershipChangeModel!
   createInvitation(input: CreateInvitationInput!): InvitationModel!
   createOrganization(input: CreateOrganizationInput!): CreateOrganizationPayload!
+  createProject(input: CreateProjectInput!): ProjectModel!
+  createTask(input: CreateTaskInput!): TaskModel!
   createTeam(input: CreateTeamInput!): TeamModel!
   createTeamOwnershipChange(input: CreateTeamOwnershipChangeInput!): TeamOwnershipChangeModel!
   createWorkspace(input: CreateWorkspaceInput!): WorkspaceModel!
+  deleteTask(input: DeleteTaskInput!): Boolean!
+  moveTask(input: MoveTaskInput!): TaskModel!
   removeOrganizationMember(input: RemoveOrganizationMemberInput!): Boolean!
+  removeProjectMember(input: RemoveProjectMemberInput!): Boolean!
+  removeTaskAssignee(input: RemoveTaskAssigneeInput!): TaskModel!
   removeTeamMember(input: RemoveTeamMemberInput!): Boolean!
   respondTeamOwnershipChange(input: RespondTeamOwnershipChangeInput!): TeamOwnershipChangeModel!
+  restoreProject(input: RestoreProjectInput!): ProjectModel!
   restoreWorkspace(input: ArchiveWorkspaceInput!): WorkspaceModel!
   updateOrganization(input: UpdateOrganizationInput!): OrganizationModel!
+  updateProject(input: UpdateProjectInput!): ProjectModel!
+  updateTask(input: UpdateTaskInput!): TaskModel!
   updateTeam(input: UpdateTeamInput!): TeamModel!
   updateWorkspace(input: UpdateWorkspaceInput!): WorkspaceModel!
 }
@@ -167,6 +241,47 @@ type OrganizationModel {
   updatedAt: DateTime!
 }
 
+type ProjectBoardColumnModel {
+  status: TaskStatus!
+  tasks: [TaskModel!]!
+}
+
+type ProjectBoardModel {
+  columns: [ProjectBoardColumnModel!]!
+  projectId: ID!
+}
+
+type ProjectMemberModel {
+  createdAt: DateTime!
+  id: ID!
+  projectId: ID!
+  user: ProjectMemberUserModel!
+  userId: ID!
+}
+
+type ProjectMemberUserModel {
+  email: String!
+  id: ID!
+  image: String
+  name: String!
+}
+
+type ProjectModel {
+  createdAt: DateTime!
+  createdById: ID!
+  deletedAt: DateTime
+  description: String
+  id: ID!
+  memberCount: Int
+  name: String!
+  orgSlug: String!
+  slug: String!
+  taskCount: Int
+  updatedAt: DateTime!
+  workspaceId: ID!
+  workspaceSlug: String!
+}
+
 type Query {
   invitationPreview(token: String!): InvitationPreviewModel!
 
@@ -179,17 +294,34 @@ type Query {
   organization(slug: String!): OrganizationModel!
   organizationAuditLogs(limit: Int = 50, organizationId: String!): [AuditLogModel!]!
   organizationMembers(organizationId: String!): [OrganizationMemberModel!]!
+  project(orgSlug: String!, projectSlug: String!, workspaceSlug: String!): ProjectModel!
+  projectBoard(projectId: String!): ProjectBoardModel!
+  projectMembers(projectId: String!): [ProjectMemberModel!]!
+  projectTasks(assigneeId: String, includeDone: Boolean = false, priority: TaskPriority, projectId: String!, search: String, status: TaskStatus): [TaskModel!]!
+  task(taskId: String!): TaskModel!
+  taskActivity(limit: Float, taskId: String!): [AuditLogModel!]!
   team(orgSlug: String!, teamSlug: String!, workspaceSlug: String!): TeamModel!
   teamMembers(teamId: String!): [TeamMemberModel!]!
   teamOwnershipChanges(teamId: String!): [TeamOwnershipChangeModel!]!
   workspace(orgSlug: String!, workspaceSlug: String!): WorkspaceModel!
   workspaceAuditLogs(limit: Int = 50, workspaceId: String!): [AuditLogModel!]!
   workspaceMembers(workspaceId: String!): [WorkspaceMemberModel!]!
+  workspaceProjects(includeArchived: Boolean = false, workspaceId: String!): [ProjectModel!]!
   workspaceTeams(workspaceId: String!): [TeamModel!]!
 }
 
 input RemoveOrganizationMemberInput {
   organizationId: ID!
+  userId: ID!
+}
+
+input RemoveProjectMemberInput {
+  projectId: ID!
+  userId: ID!
+}
+
+input RemoveTaskAssigneeInput {
+  taskId: ID!
   userId: ID!
 }
 
@@ -201,6 +333,60 @@ input RemoveTeamMemberInput {
 input RespondTeamOwnershipChangeInput {
   accept: Boolean!
   changeId: ID!
+}
+
+input RestoreProjectInput {
+  projectId: ID!
+}
+
+type Subscription {
+  taskUpdated(projectId: String!): TaskModel!
+}
+
+type TaskAssigneeModel {
+  createdAt: DateTime!
+  id: ID!
+  user: TaskAssigneeUserModel!
+  userId: ID!
+}
+
+type TaskAssigneeUserModel {
+  email: String!
+  id: ID!
+  image: String
+  name: String!
+}
+
+type TaskModel {
+  assignees: [TaskAssigneeModel!]!
+  createdAt: DateTime!
+  createdById: ID!
+  description: String
+  dueAt: DateTime
+  id: ID!
+  position: Int!
+  priority: TaskPriority!
+  projectId: ID!
+  status: TaskStatus!
+  title: String!
+  updatedAt: DateTime!
+  workspaceId: ID!
+}
+
+"""Task priority"""
+enum TaskPriority {
+  HIGH
+  LOW
+  MEDIUM
+  NONE
+  URGENT
+}
+
+"""Task workflow status"""
+enum TaskStatus {
+  DONE
+  IN_PROGRESS
+  TODO
 }
 
 type TeamMemberModel {
@@ -264,6 +450,22 @@ input UpdateOrganizationInput {
   name: String
   organizationId: ID!
   slug: String
+}
+
+input UpdateProjectInput {
+  description: String
+  name: String
+  projectId: ID!
+  slug: String
+}
+
+input UpdateTaskInput {
+  description: String
+  dueAt: DateTime
+  priority: TaskPriority
+  status: TaskStatus
+  taskId: ID!
+  title: String
 }
 
 input UpdateTeamInput {

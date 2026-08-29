@@ -41,8 +41,34 @@ enum AuditAction {
   WORKSPACE_UPDATED
   WORKSPACE_ARCHIVED
   WORKSPACE_RESTORED
+  WORKSPACE_MEMBER_ADDED
   INVITATION_CREATED
   ORG_MEMBER_REMOVED
+  PROJECT_CREATED
+  PROJECT_UPDATED
+  PROJECT_ARCHIVED
+  PROJECT_RESTORED
+  PROJECT_MEMBER_ADDED
+  PROJECT_MEMBER_REMOVED
+  TASK_CREATED
+  TASK_UPDATED
+  TASK_DELETED
+  TASK_ASSIGNEE_ADDED
+  TASK_ASSIGNEE_REMOVED
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+}
+
+enum TaskPriority {
+  NONE
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
 }
 
 // Better Auth core tables — keep field names aligned with Better Auth Prisma adapter.
@@ -65,6 +91,10 @@ model User {
   ownershipChangesReceived   TeamOwnershipChange[] @relation("OwnershipCounterparty")
   ownershipChangesResponded  TeamOwnershipChange[] @relation("OwnershipResponder")
   auditLogs                  AuditLog[]
+  projectsCreated            Project[]             @relation("ProjectCreatedBy")
+  projectMemberships         ProjectMember[]
+  tasksCreated               Task[]                @relation("TaskCreatedBy")
+  taskAssignments            TaskAssignee[]
 
   @@map("user")
 }
@@ -153,6 +183,8 @@ model Workspace {
   organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   members        WorkspaceMember[]
   teams          Team[]
+  projects       Project[]
+  tasks          Task[]
   invitations    Invitation[]
   auditLogs      AuditLog[]
 
@@ -231,6 +263,77 @@ model TeamOwnershipChange {
   @@index([counterpartyUserId, status])
   @@index([initiatorUserId, status])
   @@map("team_ownership_change")
+}
+
+model Project {
+  id          String          @id @default(cuid())
+  workspaceId String
+  name        String
+  slug        String
+  description String?
+  createdById String
+  deletedAt   DateTime?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  workspace   Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy   User            @relation("ProjectCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
+  members     ProjectMember[]
+  tasks       Task[]
+
+  @@unique([workspaceId, slug])
+  @@index([workspaceId])
+  @@index([workspaceId, deletedAt])
+  @@map("project")
+}
+
+model ProjectMember {
+  id        String   @id @default(cuid())
+  projectId String
+  userId    String
+  createdAt DateTime @default(now())
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@index([userId])
+  @@map("project_member")
+}
+
+model Task {
+  id          String       @id @default(cuid())
+  projectId   String
+  workspaceId String
+  title       String
+  description String?
+  status      TaskStatus   @default(TODO)
+  priority    TaskPriority @default(NONE)
+  dueAt       DateTime?
+  position    Int          @default(0)
+  createdById String
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  project     Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  workspace   Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy   User         @relation("TaskCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
+  assignees   TaskAssignee[]
+
+  @@index([projectId, status])
+  @@index([workspaceId, status])
+  @@index([projectId, position])
+  @@map("task")
+}
+
+model TaskAssignee {
+  id        String   @id @default(cuid())
+  taskId    String
+  userId    String
+  createdAt DateTime @default(now())
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, userId])
+  @@index([userId])
+  @@map("task_assignee")
 }
 
 model Invitation {

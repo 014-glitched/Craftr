@@ -40,13 +40,13 @@ export const ROADMAP_PHASES: RoadmapPhase[] = [
     id: 4,
     name: "Projects",
     blurb: "Tasks, assignees, lists",
-    status: "current",
+    status: "done",
   },
   {
     id: 5,
     name: "Kanban",
     blurb: "Boards and live updates",
-    status: "upcoming",
+    status: "current",
   },
   {
     id: 6,

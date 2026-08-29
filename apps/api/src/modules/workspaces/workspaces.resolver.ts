@@ -6,6 +6,7 @@ import { OrgMemberGuard } from "../../common/tenancy/org-member.guard";
 import { WorkspaceMemberGuard } from "../../common/tenancy/workspace-member.guard";
 import { WorkspacesService } from "./workspaces.service";
 import {
+  AddWorkspaceMemberInput,
   ArchiveWorkspaceInput,
   CreateWorkspaceInput,
   UpdateWorkspaceInput,
@@ -119,6 +120,20 @@ export class WorkspacesResolver {
       user.id,
       workspace.orgSlug,
       workspace.slug,
+    );
+  }
+
+  @Mutation(() => WorkspaceMemberModel)
+  @UseGuards(GqlAuthGuard)
+  async addWorkspaceMember(
+    @CurrentUser() user: AuthUser,
+    @Args("input") input: AddWorkspaceMemberInput,
+  ) {
+    return this.workspacesService.addMember(
+      user.id,
+      input.workspaceId,
+      input.userId,
+      input.role,
     );
   }
 }

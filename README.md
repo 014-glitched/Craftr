@@ -2,9 +2,25 @@
 
 Engineering collaboration platform — monorepo (`apps/web`, `apps/api`).
 
+## Phase 4 status
+
+Projects & Tasks:
+
+- Workspace projects with soft-archive (`deletedAt`)
+- **Project membership** — subset of workspace members per project
+- Tasks: status, priority, due date, assignees (must be project members)
+- Assignee / creator / admin can edit task fields; delete & archive stay ADMIN/OWNER
+- Task activity feed on the detail panel (assignment + updates)
+- List filters + “You” affordances
+- Routes: `/app/[orgSlug]/[workspaceSlug]/projects` and `.../projects/[projectSlug]`
+- Sidebar **Work** lane → projects for the active workspace
+- All mutations audited (see Audit)
+
+See [`documents/13-projects-tasks.md`](./documents/13-projects-tasks.md).
+
 ## Audit logs (early MVP)
 
-Append-only tenancy / team action logs, viewable by **workspace OWNERs** at `/app/[orgSlug]/audit`.
+Append-only tenancy / team / project action logs. Org OWNER/ADMIN see the full org trail at `/app/[orgSlug]/audit`.
 
 See [`documents/12-audit-logs.md`](./documents/12-audit-logs.md). Full analytics remain Phase 13.
 
@@ -73,6 +89,7 @@ pnpm dev
 - Onboarding: http://localhost:3000/app/onboarding  
 - Workspaces hub: http://localhost:3000/app/{orgSlug}/workspaces  
 - Workspace: http://localhost:3000/app/{orgSlug}/{workspaceSlug}  
+- Projects: http://localhost:3000/app/{orgSlug}/{workspaceSlug}/projects  
 - Teams: http://localhost:3000/app/{orgSlug}/teams  
 - Audit: http://localhost:3000/app/{orgSlug}/audit  
 - Org settings: http://localhost:3000/app/{orgSlug}/settings  

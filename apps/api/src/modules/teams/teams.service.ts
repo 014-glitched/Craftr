@@ -6,6 +6,7 @@ import {
   NotFoundException,
   forwardRef,
 } from "@nestjs/common";
+import type { Prisma } from "@craftr/database";
 import {
   createTeamOwnershipChangeSchema,
   createTeamSchema,
@@ -56,6 +57,15 @@ export class TeamsService {
     });
     if (!membership) {
       throw new ForbiddenException("Not a member of this workspace");
+    }
+    return membership;
+  }
+
+  /** Workspace ADMIN+ may create teams in that workspace. */
+  private async requireWorkspaceAdmin(userId: string, workspaceId: string) {
+    const membership = await this.requireWorkspaceMember(userId, workspaceId);
+    if (!hasMinRole(fromPrismaRole(membership.role), MemberRole.ADMIN)) {
+      throw new ForbiddenException("Workspace admin required");
     }
     return membership;
   }
@@ -223,12 +233,7 @@ export class TeamsService {
       );
     }
 
-    await this.organizationsService.requireOrgRole(
-      userId,
-      workspace.organizationId,
-      MemberRole.OWNER,
-    );
-    await this.requireWorkspaceMember(userId, workspaceId);
+    await this.requireWorkspaceAdmin(userId, workspaceId);
 
     const input = parseInput(createTeamSchema, { name, slug: slugInput });
     const trimmed = input.name;
@@ -456,12 +461,13 @@ export class TeamsService {
       if (!membership) {
         throw new NotFoundException("Team member not found");
       }
-      await this.assertNotSoleOwner(
-      teamId,
-      membership.role,
-      "Transfer ownership or promote another owner before leaving this team",
-    );
       await this.prisma.$transaction(async (tx) => {
+        await this.assertNotSoleOwnerTx(
+          tx,
+          teamId,
+          membership.role,
+          "Transfer ownership or promote another owner before leaving this team",
+        );
         await tx.teamMember.delete({ where: { id: membership.id } });
         await tx.teamOwnershipChange.updateMany({
           where: {
@@ -502,18 +508,18 @@ export class TeamsService {
       throw new NotFoundException("Team member not found");
     }
 
-    await this.assertNotSoleOwner(
-      teamId,
-      membership.role,
-      "Cannot remove the sole team owner — transfer ownership first",
-    );
-
     const targetUser = await this.prisma.user.findUnique({
       where: { id: targetUserId },
       select: { name: true, email: true },
     });
 
     await this.prisma.$transaction(async (tx) => {
+      await this.assertNotSoleOwnerTx(
+        tx,
+        teamId,
+        membership.role,
+        "Cannot remove the sole team owner — transfer ownership first",
+      );
       await tx.teamMember.delete({ where: { id: membership.id } });
       await tx.teamOwnershipChange.updateMany({
         where: {
@@ -545,6 +551,21 @@ export class TeamsService {
       );
     });
     return true;
+  }
+
+  private async assertNotSoleOwnerTx(
+    tx: Prisma.TransactionClient,
+    teamId: string,
+    role: string,
+    message: string,
+  ) {
+    if (role !== "OWNER") return;
+    const ownerCount = await tx.teamMember.count({
+      where: { teamId, role: "OWNER" },
+    });
+    if (ownerCount <= 1) {
+      throw new BadRequestException(message);
+    }
   }
 
   private async assertNotSoleOwner(

@@ -9,6 +9,7 @@ import {
   fromPrismaRole,
   hasMinRole,
   MemberRole,
+  toPrismaRole,
 } from "../../common/tenancy/member-role.enum";
 import {
   createWorkspaceSchema,
@@ -351,6 +352,103 @@ export class WorkspacesService {
       joinedAt: m.createdAt,
       user: m.user,
     }));
+  }
+
+  /**
+   * Add an existing organization member onto a workspace (not an email invite).
+   * Org people do not automatically gain every workspace - this is the explicit join.
+   */
+  async addMember(
+    actorUserId: string,
+    workspaceId: string,
+    targetUserId: string,
+    role: MemberRole = MemberRole.MEMBER,
+  ) {
+    const workspace = await this.prisma.workspace.findUnique({
+      where: { id: workspaceId },
+    });
+    if (!workspace) throw new NotFoundException("Workspace not found");
+    this.assertActive(workspace);
+
+    await this.organizationsService.requireOrgRole(
+      actorUserId,
+      workspace.organizationId,
+      MemberRole.ADMIN,
+    );
+
+    if (role === MemberRole.OWNER) {
+      throw new BadRequestException(
+        "Cannot assign OWNER when adding a workspace member",
+      );
+    }
+
+    const orgMembership = await this.prisma.organizationMember.findUnique({
+      where: {
+        organizationId_userId: {
+          organizationId: workspace.organizationId,
+          userId: targetUserId,
+        },
+      },
+      include: {
+        user: { select: { id: true, name: true, email: true } },
+      },
+    });
+    if (!orgMembership) {
+      throw new BadRequestException(
+        "User must already be an organization member",
+      );
+    }
+
+    const existing = await this.prisma.workspaceMember.findUnique({
+      where: {
+        workspaceId_userId: { workspaceId, userId: targetUserId },
+      },
+    });
+    if (existing) {
+      throw new BadRequestException("User is already a workspace member");
+    }
+
+    const member = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.workspaceMember.create({
+        data: {
+          workspaceId,
+          userId: targetUserId,
+          role: toPrismaRole(role),
+        },
+        include: {
+          user: {
+            select: { id: true, name: true, email: true, image: true },
+          },
+        },
+      });
+
+      await this.auditService.record(
+        {
+          organizationId: workspace.organizationId,
+          workspaceId,
+          actorUserId: actorUserId,
+          action: AuditAction.WORKSPACE_MEMBER_ADDED,
+          entityType: "WorkspaceMember",
+          entityId: created.id,
+          summary: `Added ${orgMembership.user.name} to workspace "${workspace.name}"`,
+          metadata: {
+            userId: targetUserId,
+            role,
+            userEmail: orgMembership.user.email,
+          },
+        },
+        tx,
+      );
+
+      return created;
+    });
+
+    return {
+      id: member.id,
+      role: fromPrismaRole(member.role),
+      joinedAt: member.createdAt,
+      user: member.user,
+    };
   }
 
   private async requireWorkspaceMember(userId: string, workspaceId: string) {

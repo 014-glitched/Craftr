@@ -3,11 +3,7 @@
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { useQuery } from "@apollo/client/react";
-import {
-  GearSix,
-  Scroll,
-  SquaresFour,
-} from "@phosphor-icons/react";
+import { SquaresFour } from "@phosphor-icons/react";
 import {
   MY_ORGANIZATIONS,
   MY_WORKSPACES,
@@ -17,13 +13,6 @@ import {
 import { useTenancyStore } from "@/features/tenancy/store/workspace-context";
 import { cn } from "@/lib/utils";
 import { SidebarAccordion } from "@/features/app/components/sidebar-accordion";
-
-const RESERVED_ORG_SEGMENTS = new Set([
-  "settings",
-  "teams",
-  "audit",
-  "workspaces",
-]);
 
 export function WorkspaceSwitcher({ orgSlug }: { orgSlug: string }) {
   const router = useRouter();
@@ -39,25 +28,16 @@ export function WorkspaceSwitcher({ orgSlug }: { orgSlug: string }) {
   });
 
   const workspaces = (wsData?.myWorkspaces ?? []).filter((w) => !w.archivedAt);
-  const workspacesHref = `/app/${orgSlug}/workspaces`;
-  const onWorkspacesPage = pathname === workspacesHref;
-  const pathSeg = pathname.match(new RegExp(`^/app/${orgSlug}/([^/]+)$`))?.[1];
-  const onWorkspaceRoute = Boolean(
-    pathSeg && !RESERVED_ORG_SEGMENTS.has(pathSeg),
-  );
 
   if (!org) return null;
 
   return (
-    <SidebarAccordion
-      title="Workspaces"
-      defaultOpen={onWorkspaceRoute || onWorkspacesPage || workspaces.length > 0}
-    >
+    <SidebarAccordion id="workspaces" title="Workspaces">
       <ul className="space-y-0.5">
         {workspaces.map((ws) => {
           const active =
             ws.slug === activeWorkspaceSlug ||
-            pathname === `/app/${ws.orgSlug}/${ws.slug}`;
+            pathname.startsWith(`/app/${ws.orgSlug}/${ws.slug}`);
           return (
             <li key={ws.id}>
               <button
@@ -86,82 +66,56 @@ export function WorkspaceSwitcher({ orgSlug }: { orgSlug: string }) {
         })}
         {workspaces.length === 0 ? (
           <li>
-            <Link
-              href={workspacesHref}
-              className={cn(
-                "block rounded-lg px-2.5 py-2 text-sm transition-colors",
-                onWorkspacesPage
-                  ? "bg-brand-soft font-medium text-ink"
-                  : "text-ink-muted hover:bg-canvas hover:text-ink",
-              )}
-            >
-              How workspaces work
-            </Link>
+            <p className="px-2.5 py-2 text-sm text-ink-faint">
+              No workspaces yet. Use Manage to create one.
+            </p>
           </li>
-        ) : (
-          <li>
-            <Link
-              href={workspacesHref}
-              className={cn(
-                "block rounded-lg px-2.5 py-2 text-xs transition-colors",
-                onWorkspacesPage
-                  ? "font-medium text-ink"
-                  : "text-ink-faint hover:text-ink-muted",
-              )}
-            >
-              Manage workspaces
-            </Link>
-          </li>
-        )}
+        ) : null}
       </ul>
     </SidebarAccordion>
   );
 }
 
-export function OrgNav({ orgSlug }: { orgSlug: string }) {
+export function LaneNavPlaceholder({ orgSlug }: { orgSlug?: string | null }) {
   const pathname = usePathname();
-  const settingsHref = `/app/${orgSlug}/settings`;
-  const auditHref = `/app/${orgSlug}/audit`;
-  const settingsActive = pathname === settingsHref;
-  const auditActive = pathname === auditHref;
-  const orgSectionOpen = settingsActive || auditActive;
+  const activeWorkspaceSlug = useTenancyStore((s) => s.activeWorkspaceSlug);
+  const workHref =
+    orgSlug && activeWorkspaceSlug
+      ? `/app/${orgSlug}/${activeWorkspaceSlug}/projects`
+      : null;
+  const workActive = Boolean(workHref && pathname.startsWith(workHref));
 
   return (
-    <SidebarAccordion title="Organization" defaultOpen={orgSectionOpen}>
-      <Link
-        href={settingsHref}
-        className={cn(
-          "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors",
-          settingsActive
-            ? "bg-brand-soft font-medium text-ink"
-            : "text-ink-muted hover:bg-canvas hover:text-ink",
-        )}
-      >
-        <GearSix weight="bold" className="size-4 shrink-0 text-brand" />
-        <span>Settings & members</span>
-      </Link>
-      <Link
-        href={auditHref}
-        className={cn(
-          "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors",
-          auditActive
-            ? "bg-brand-soft font-medium text-ink"
-            : "text-ink-muted hover:bg-canvas hover:text-ink",
-        )}
-      >
-        <Scroll weight="bold" className="size-4 shrink-0 text-brand" />
-        <span>Audit</span>
-      </Link>
-    </SidebarAccordion>
-  );
-}
-
-export function LaneNavPlaceholder() {
-  return (
-    <SidebarAccordion title="Lanes" defaultOpen={false}>
+    <SidebarAccordion id="lanes" title="Lanes">
       <ul className="space-y-0.5">
+        <li>
+          {workHref ? (
+            <Link
+              href={workHref}
+              className={cn(
+                "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors",
+                workActive
+                  ? "bg-brand-soft font-medium text-ink"
+                  : "text-ink-muted hover:bg-canvas hover:text-ink",
+              )}
+            >
+              <span className="size-1.5 shrink-0 rounded-full bg-lane-work" />
+              <span className="min-w-0 flex-1 truncate">Work</span>
+              <span className="truncate font-mono text-[10px] text-ink-faint">
+                Projects
+              </span>
+            </Link>
+          ) : (
+            <div className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-ink-faint">
+              <span className="size-1.5 shrink-0 rounded-full bg-lane-work" />
+              <span className="min-w-0 flex-1 truncate">Work</span>
+              <span className="truncate font-mono text-[10px]">
+                Pick a workspace
+              </span>
+            </div>
+          )}
+        </li>
         {[
-          { label: "Work", color: "bg-lane-work", hint: "Projects & tasks" },
           { label: "Context", color: "bg-lane-docs", hint: "Docs & files" },
           { label: "Signal", color: "bg-lane-chat", hint: "Chat & alerts" },
         ].map((lane) => (
@@ -174,9 +128,6 @@ export function LaneNavPlaceholder() {
           </li>
         ))}
       </ul>
-      <p className="mt-1 px-2.5 pb-1 text-[11px] text-ink-faint">
-        Coming in later phases
-      </p>
     </SidebarAccordion>
   );
 }

@@ -9,12 +9,16 @@
     "lint": "eslint ."
   },
   "dependencies": {
-    "@craftr/validation": "workspace:*",
     "@apollo/client": "^4.2.7",
+    "@craftr/validation": "workspace:*",
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
     "@phosphor-icons/react": "^2.1.10",
     "better-auth": "^1.2.12",
     "clsx": "^2.1.1",
     "graphql": "^16.11.0",
+    "graphql-ws": "^6.2.1",
     "next": "16.2.10",
     "react": "19.2.4",
     "react-dom": "19.2.4",

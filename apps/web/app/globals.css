@@ -1,26 +1,31 @@
 @import "tailwindcss";
 
 :root {
-  /* Cool forge palette — not cream/terracotta, not purple SaaS */
-  --canvas: #eef1f4;
-  --surface: #fbfcfd;
-  --ink: #0c1118;
-  --ink-muted: #5a6573;
-  --ink-faint: #8b95a3;
-  --line: rgba(12, 17, 24, 0.08);
-  --line-strong: rgba(12, 17, 24, 0.14);
-  --accent: #0c1118;
-  --accent-fg: #f4f7fa;
-  --brand: #0f766e;
-  --brand-soft: #d8f0ec;
-  --lane-work: #0f766e;
-  --lane-docs: #1d4e89;
-  --lane-chat: #b45309;
+  /*
+   * Palette: Forest & slate
+   * Light: white canvas (product-clean) + forest brand.
+   * Dark: charcoal-green surfaces + brighter forest accent.
+   * Lanes = brand × ink mixes — no third hue.
+   */
+  --ink: #101612;
+  --ink-muted: #5c6760;
+  --ink-faint: #8a948c;
+  --canvas: #ffffff;
+  --surface: #f6f7f6;
+  --line: color-mix(in oklab, var(--ink) 8%, transparent);
+  --line-strong: color-mix(in oklab, var(--ink) 14%, transparent);
+  --brand: #1b6b45;
+  --brand-soft: color-mix(in oklab, var(--brand) 12%, var(--surface));
+  --accent: var(--brand);
+  --accent-fg: #ffffff;
+  --lane-work: var(--brand);
+  --lane-docs: color-mix(in oklab, var(--brand) 48%, var(--ink));
+  --lane-chat: color-mix(in oklab, var(--brand) 72%, var(--ink));
   --danger: #b42318;
-  --danger-soft: #fee4e2;
-  --success: #067647;
-  --focus: #0f766e;
-  --shadow-soft: 0 1px 0 rgba(12, 17, 24, 0.04);
+  --danger-soft: color-mix(in oklab, var(--danger) 10%, var(--surface));
+  --success: #147a45;
+  --focus: var(--brand);
+  --shadow-soft: 0 1px 0 color-mix(in oklab, var(--ink) 4%, transparent);
   --radius: 10px;
   --font-sans: var(--font-manrope), "Helvetica Neue", sans-serif;
   --font-display: var(--font-syne), "Arial Black", sans-serif;
@@ -28,25 +33,25 @@
 }
 
 .dark {
-  --canvas: #0a0d12;
-  --surface: #12171f;
-  --ink: #e8edf3;
-  --ink-muted: #9aa5b4;
-  --ink-faint: #6b7685;
-  --line: rgba(232, 237, 243, 0.08);
-  --line-strong: rgba(232, 237, 243, 0.14);
-  --accent: #e8edf3;
-  --accent-fg: #0a0d12;
-  --brand: #2dd4bf;
-  --brand-soft: #134e4a;
-  --lane-work: #2dd4bf;
-  --lane-docs: #7dd3fc;
-  --lane-chat: #fbbf24;
+  --ink: #e8eee9;
+  --ink-muted: #9aaba0;
+  --ink-faint: #6d7c73;
+  --canvas: #0a0e0c;
+  --surface: #141a17;
+  --line: color-mix(in oklab, var(--ink) 9%, transparent);
+  --line-strong: color-mix(in oklab, var(--ink) 16%, transparent);
+  --brand: #3db878;
+  --brand-soft: color-mix(in oklab, var(--brand) 20%, var(--surface));
+  --accent: var(--brand);
+  --accent-fg: #07140e;
+  --lane-work: var(--brand);
+  --lane-docs: color-mix(in oklab, var(--brand) 55%, var(--ink));
+  --lane-chat: color-mix(in oklab, var(--brand) 78%, var(--ink));
   --danger: #f97066;
-  --danger-soft: #3b1511;
-  --success: #47cd89;
-  --focus: #2dd4bf;
-  --shadow-soft: 0 1px 0 rgba(0, 0, 0, 0.4);
+  --danger-soft: color-mix(in oklab, var(--danger) 18%, var(--surface));
+  --success: #5fd492;
+  --focus: var(--brand);
+  --shadow-soft: 0 1px 0 color-mix(in oklab, black 40%, transparent);
 }
 
 @theme inline {

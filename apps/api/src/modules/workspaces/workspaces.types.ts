@@ -61,6 +61,18 @@ export class ArchiveWorkspaceInput {
   workspaceId!: string;
 }
 
+@InputType()
+export class AddWorkspaceMemberInput {
+  @Field(() => ID)
+  workspaceId!: string;
+
+  @Field(() => ID)
+  userId!: string;
+
+  @Field(() => MemberRole, { defaultValue: MemberRole.MEMBER })
+  role!: MemberRole;
+}
+
 @ObjectType()
 export class WorkspaceMemberUserModel {
   @Field(() => ID)

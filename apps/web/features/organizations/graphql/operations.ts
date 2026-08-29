@@ -139,6 +139,22 @@ export const CREATE_INVITATION = gql`
   }
 `;
 
+export const ADD_WORKSPACE_MEMBER = gql`
+  mutation AddWorkspaceMember($input: AddWorkspaceMemberInput!) {
+    addWorkspaceMember(input: $input) {
+      id
+      role
+      joinedAt
+      user {
+        id
+        name
+        email
+        image
+      }
+    }
+  }
+`;
+
 export const ACCEPT_INVITATION = gql`
   mutation AcceptInvitation($token: String!) {
     acceptInvitation(token: $token) {
@@ -236,6 +252,20 @@ export type CreateInvitationMutation = {
     email: string;
     role: string;
     expiresAt: string;
+  };
+};
+
+export type AddWorkspaceMemberMutation = {
+  addWorkspaceMember: {
+    id: string;
+    role: string;
+    joinedAt: string;
+    user: {
+      id: string;
+      name: string;
+      email: string;
+      image?: string | null;
+    };
   };
 };
 

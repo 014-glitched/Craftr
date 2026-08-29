@@ -49,7 +49,7 @@ export function AuthShell({
           className="pointer-events-none absolute inset-0"
           style={{
             background:
-              "radial-gradient(ellipse 70% 55% at 15% 20%, rgba(15,118,110,0.35), transparent 55%), radial-gradient(ellipse 50% 40% at 85% 75%, rgba(29,78,137,0.28), transparent 50%)",
+              "radial-gradient(ellipse 70% 55% at 15% 20%, color-mix(in oklab, var(--brand) 42%, transparent), transparent 55%), radial-gradient(ellipse 50% 40% at 85% 75%, color-mix(in oklab, var(--lane-docs) 32%, transparent), transparent 50%)",
           }}
         />
         <div
@@ -57,7 +57,7 @@ export function AuthShell({
           className="pointer-events-none absolute inset-0 opacity-[0.12]"
           style={{
             backgroundImage:
-              "linear-gradient(rgba(244,247,250,0.5) 1px, transparent 1px), linear-gradient(90deg, rgba(244,247,250,0.5) 1px, transparent 1px)",
+              "linear-gradient(color-mix(in oklab, var(--accent-fg) 50%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in oklab, var(--accent-fg) 50%, transparent) 1px, transparent 1px)",
             backgroundSize: "40px 40px",
             maskImage:
               "radial-gradient(ellipse 80% 70% at 40% 35%, black, transparent)",

@@ -1,27 +1,86 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { CaretDown } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 
+export type SidebarSectionId =
+  | "workspaces"
+  | "teams"
+  | "lanes"
+  | "manage";
+
+type SidebarAccordionContextValue = {
+  openId: SidebarSectionId | null;
+  toggle: (id: SidebarSectionId) => void;
+};
+
+const SidebarAccordionContext =
+  createContext<SidebarAccordionContextValue | null>(null);
+
+export function SidebarAccordionGroup({
+  activeId,
+  children,
+}: {
+  /** Section that should be open for the current route. */
+  activeId: SidebarSectionId | null;
+  children: ReactNode;
+}) {
+  const [openId, setOpenId] = useState<SidebarSectionId | null>(activeId);
+
+  useEffect(() => {
+    setOpenId(activeId);
+  }, [activeId]);
+
+  const toggle = useCallback((id: SidebarSectionId) => {
+    setOpenId((current) => (current === id ? null : id));
+  }, []);
+
+  const value = useMemo(
+    () => ({ openId, toggle }),
+    [openId, toggle],
+  );
+
+  return (
+    <SidebarAccordionContext.Provider value={value}>
+      {children}
+    </SidebarAccordionContext.Provider>
+  );
+}
+
 export function SidebarAccordion({
+  id,
   title,
-  defaultOpen = false,
   children,
   className,
 }: {
+  id: SidebarSectionId;
   title: string;
-  defaultOpen?: boolean;
   children: ReactNode;
   className?: string;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const ctx = useContext(SidebarAccordionContext);
+  if (!ctx) {
+    throw new Error(
+      "SidebarAccordion must be used inside SidebarAccordionGroup",
+    );
+  }
+
+  const open = ctx.openId === id;
 
   return (
     <div className={cn("border-b border-line last:border-b-0", className)}>
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => ctx.toggle(id)}
         aria-expanded={open}
         className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors hover:bg-canvas"
       >

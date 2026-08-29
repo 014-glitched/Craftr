@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 import { CircleNotch, WarningCircle } from "@phosphor-icons/react";
-import { signIn } from "@/lib/auth-client";
+import { authClient, signIn } from "@/lib/auth-client";
 import { useInviteGate } from "@/features/auth/hooks/use-invite-gate";
 import {
   hasFieldErrors,
@@ -16,7 +16,6 @@ import { AuthShell } from "./auth-shell";
 import { AuthField } from "./auth-field";
 
 export function LoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const nextPath = safeNextPath(searchParams.get("next"));
   const signupHref =
@@ -83,8 +82,18 @@ export function LoginForm() {
         return;
       }
 
-      router.push(nextPath);
-      router.refresh();
+      // Confirm session cookie is readable before leaving /login.
+      // Soft client navigates race AppShell's useSession (stale null → bounce back).
+      const { data: session } = await authClient.getSession();
+      if (!session?.user) {
+        setFormError(
+          "Signed in, but the session did not stick. Try again in a moment.",
+        );
+        return;
+      }
+
+      window.location.assign(nextPath);
+      return;
     } catch {
       setFormError(
         "Unable to reach the server. Make sure the API is running on port 4000.",

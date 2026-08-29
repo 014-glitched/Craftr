@@ -4,6 +4,12 @@ import { useMutation, useQuery } from "@apollo/client/react";
 import { FormEvent, useMemo, useState } from "react";
 import { CircleNotch, WarningCircle } from "@phosphor-icons/react";
 import {
+  ADD_WORKSPACE_MEMBER,
+  ORGANIZATION_MEMBERS,
+  type AddWorkspaceMemberMutation,
+  type OrganizationMembersQuery,
+} from "@/features/organizations/graphql/operations";
+import {
   ADD_TEAM_MEMBER,
   CANCEL_TEAM_OWNERSHIP_CHANGE,
   CREATE_TEAM_OWNERSHIP_CHANGE,
@@ -29,14 +35,19 @@ import { useSession } from "@/lib/auth-client";
 export function TeamMembersPanel({
   teamId,
   workspaceId,
+  organizationId,
   canManage,
+  canAddToWorkspace = false,
   myRole,
   currentUserId: currentUserIdProp,
   isOrgOwner = false,
 }: {
   teamId: string;
   workspaceId: string;
+  organizationId: string;
   canManage: boolean;
+  /** Org ADMIN+ can add existing org members onto this workspace. */
+  canAddToWorkspace?: boolean;
   myRole?: string | null;
   currentUserId?: string | null;
   /** Org OWNER may approve team ownership REQUESTS even if not a team owner. */
@@ -45,6 +56,7 @@ export function TeamMembersPanel({
   const { data: session } = useSession();
   const currentUserId = currentUserIdProp ?? session?.user?.id ?? null;
   const [userId, setUserId] = useState("");
+  const [orgUserId, setOrgUserId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<{
     userId: string;
@@ -66,16 +78,26 @@ export function TeamMembersPanel({
     variables: { teamId },
   });
 
-  const { data: wsMembersData } = useQuery<WorkspaceMembersQuery>(
-    WORKSPACE_MEMBERS,
+  const {
+    data: wsMembersData,
+    refetch: refetchWsMembers,
+  } = useQuery<WorkspaceMembersQuery>(WORKSPACE_MEMBERS, {
+    variables: { workspaceId },
+    skip: !canManage,
+  });
+
+  const { data: orgMembersData } = useQuery<OrganizationMembersQuery>(
+    ORGANIZATION_MEMBERS,
     {
-      variables: { workspaceId },
-      skip: !canManage,
+      variables: { organizationId },
+      skip: !canManage || !organizationId,
     },
   );
 
   const [addMember, { loading: adding }] =
     useMutation<AddTeamMemberMutation>(ADD_TEAM_MEMBER);
+  const [addWorkspaceMember, { loading: addingToWs }] =
+    useMutation<AddWorkspaceMemberMutation>(ADD_WORKSPACE_MEMBER);
   const [removeMember, { loading: removing }] =
     useMutation<RemoveTeamMemberMutation>(REMOVE_TEAM_MEMBER);
   const [createChange, { loading: creatingChange }] =
@@ -93,8 +115,16 @@ export function TeamMembersPanel({
     [members],
   );
 
-  const candidates = (wsMembersData?.workspaceMembers ?? []).filter(
-    (m) => !memberIds.has(m.user.id),
+  const workspaceMembers = wsMembersData?.workspaceMembers ?? [];
+  const workspaceUserIds = useMemo(
+    () => new Set(workspaceMembers.map((m) => m.user.id)),
+    [workspaceMembers],
+  );
+
+  const candidates = workspaceMembers.filter((m) => !memberIds.has(m.user.id));
+
+  const orgOnlyCandidates = (orgMembersData?.organizationMembers ?? []).filter(
+    (m) => !workspaceUserIds.has(m.user.id),
   );
 
   const pending = (changesData?.teamOwnershipChanges ?? []).filter(
@@ -149,6 +179,43 @@ export function TeamMembersPanel({
       await refreshAll();
     } catch (err) {
       setError(apolloErrorMessage(err, "Unable to add member."));
+    }
+  }
+
+  async function onAddToWorkspace(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    if (!orgUserId) {
+      setError("Select an organization member to add to this workspace.");
+      return;
+    }
+
+    try {
+      const result = await addWorkspaceMember({
+        variables: {
+          input: {
+            workspaceId,
+            userId: orgUserId,
+            role: "MEMBER",
+          },
+        },
+        refetchQueries: [
+          { query: WORKSPACE_MEMBERS, variables: { workspaceId } },
+        ],
+      });
+      if (result.error) {
+        setError(
+          apolloErrorMessage(
+            result.error,
+            "Unable to add member to workspace.",
+          ),
+        );
+        return;
+      }
+      setOrgUserId("");
+      await refetchWsMembers();
+    } catch (err) {
+      setError(apolloErrorMessage(err, "Unable to add member to workspace."));
     }
   }
 
@@ -291,7 +358,12 @@ export function TeamMembersPanel({
   }
 
   const busy =
-    adding || removing || creatingChange || responding || cancelling;
+    adding ||
+    addingToWs ||
+    removing ||
+    creatingChange ||
+    responding ||
+    cancelling;
 
   const myPendingRequest = pending.find(
     (c) =>
@@ -397,39 +469,91 @@ export function TeamMembersPanel({
         )}
 
         {canManage ? (
-          <form
-            onSubmit={onAdd}
-            className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-end"
-          >
-            <label className="min-w-0 flex-1 text-sm">
-              <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                Add member
-              </span>
-              <select
-                value={userId}
-                onChange={(e) => setUserId(e.target.value)}
-                className="w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-sm text-ink outline-none transition-colors focus:border-brand"
+          <div className="mt-4 space-y-4">
+            <p className="text-sm text-ink-muted">
+              Teams pull from <span className="font-medium text-ink">workspace</span>{" "}
+              members, not the whole organization. Org members must join this
+              workspace first.
+            </p>
+
+            {candidates.length > 0 ? (
+              <form
+                onSubmit={onAdd}
+                className="flex flex-col gap-2 sm:flex-row sm:items-end"
               >
-                <option value="">Select from workspace…</option>
-                {candidates.map((m) => (
-                  <option key={m.user.id} value={m.user.id}>
-                    {m.user.name} ({m.user.email})
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              type="submit"
-              disabled={busy || candidates.length === 0}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-accent-fg transition-[transform,opacity] duration-150 ease-out hover:opacity-90 active:scale-[0.98] disabled:opacity-60"
-            >
-              {adding ? (
-                <CircleNotch weight="bold" className="size-4 animate-spin" />
-              ) : (
-                "Add"
-              )}
-            </button>
-          </form>
+                <label className="min-w-0 flex-1 text-sm">
+                  <span className="mb-1.5 block text-[13px] font-medium text-ink">
+                    Add from workspace
+                  </span>
+                  <select
+                    value={userId}
+                    onChange={(e) => setUserId(e.target.value)}
+                    className="w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-sm text-ink outline-none transition-colors focus:border-brand"
+                  >
+                    <option value="">Select workspace member…</option>
+                    {candidates.map((m) => (
+                      <option key={m.user.id} value={m.user.id}>
+                        {m.user.name} ({m.user.email})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="submit"
+                  disabled={busy || !userId}
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-accent-fg transition-[transform,opacity] duration-150 ease-out hover:opacity-90 active:scale-[0.98] disabled:opacity-60"
+                >
+                  {adding ? (
+                    <CircleNotch weight="bold" className="size-4 animate-spin" />
+                  ) : (
+                    "Add to team"
+                  )}
+                </button>
+              </form>
+            ) : (
+              <p className="rounded-lg border border-dashed border-line bg-canvas px-3 py-3 text-sm text-ink-faint">
+                {workspaceMembers.length <= 1
+                  ? "Only you are on this workspace so far — add organization members below, then put them on the team."
+                  : "Everyone on this workspace is already on the team."}
+              </p>
+            )}
+
+            {canAddToWorkspace && orgOnlyCandidates.length > 0 ? (
+              <form
+                onSubmit={onAddToWorkspace}
+                className="flex flex-col gap-2 border-t border-line pt-4 sm:flex-row sm:items-end"
+              >
+                <label className="min-w-0 flex-1 text-sm">
+                  <span className="mb-1.5 block text-[13px] font-medium text-ink">
+                    Add org member to workspace
+                  </span>
+                  <select
+                    value={orgUserId}
+                    onChange={(e) => setOrgUserId(e.target.value)}
+                    className="w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-sm text-ink outline-none transition-colors focus:border-brand"
+                  >
+                    <option value="">Select organization member…</option>
+                    {orgOnlyCandidates.map((m) => (
+                      <option key={m.user.id} value={m.user.id}>
+                        {m.user.name} ({m.user.email})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="submit"
+                  disabled={busy || !orgUserId}
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm font-medium text-ink transition-colors hover:bg-canvas disabled:opacity-60"
+                >
+                  {addingToWs ? (
+                    <CircleNotch weight="bold" className="size-4 animate-spin" />
+                  ) : (
+                    "Add to workspace"
+                  )}
+                </button>
+              </form>
+            ) : null}
+          </div>
         ) : null}
       </div>
 

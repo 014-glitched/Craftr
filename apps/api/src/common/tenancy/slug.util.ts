@@ -41,6 +41,20 @@ export async function uniqueTeamSlug(
   return slug;
 }
 
+export async function uniqueProjectSlug(
+  base: string,
+  workspaceId: string,
+  exists: (workspaceId: string, slug: string) => Promise<boolean>,
+): Promise<string> {
+  let slug = base || "project";
+  let suffix = 0;
+  while (await exists(workspaceId, slug)) {
+    suffix += 1;
+    slug = `${base}-${suffix}`;
+  }
+  return slug;
+}
+
 export function maskEmail(email: string): string {
   const [local, domain] = email.split("@");
   if (!local || !domain) return "***";

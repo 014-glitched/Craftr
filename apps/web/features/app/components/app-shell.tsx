@@ -4,16 +4,57 @@ import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { SignOut, CircleNotch } from "@phosphor-icons/react";
-import { signOut, useSession } from "@/lib/auth-client";
+import { signOut, useSession, authClient } from "@/lib/auth-client";
 import {
   OrgSwitcher,
   WorkspaceSwitcher,
-  OrgNav,
   LaneNavPlaceholder,
   HomeNavLink,
 } from "@/features/workspaces/components/workspace-switcher";
 import { TeamsNav } from "@/features/teams/components/teams-nav";
+import { ManageNav } from "@/features/app/components/manage-nav";
+import {
+  SidebarAccordionGroup,
+  type SidebarSectionId,
+} from "@/features/app/components/sidebar-accordion";
 import { useTenancyStore } from "@/features/tenancy/store/workspace-context";
+
+const MANAGE_SEGMENTS = new Set([
+  "settings",
+  "teams",
+  "audit",
+  "workspaces",
+]);
+
+function sidebarSectionFromPath(
+  pathname: string,
+  orgSlug: string | null,
+): SidebarSectionId | null {
+  if (!orgSlug) return null;
+
+  if (
+    pathname.startsWith(`/app/${orgSlug}/settings`) ||
+    pathname.startsWith(`/app/${orgSlug}/audit`) ||
+    pathname.startsWith(`/app/${orgSlug}/workspaces`)
+  ) {
+    return "manage";
+  }
+
+  if (pathname.startsWith(`/app/${orgSlug}/teams`)) {
+    return "teams";
+  }
+
+  if (/\/projects(?:\/|$)/.test(pathname)) {
+    return "lanes";
+  }
+
+  const pathSeg = pathname.match(new RegExp(`^/app/${orgSlug}/([^/]+)`))?.[1];
+  if (pathSeg && !MANAGE_SEGMENTS.has(pathSeg)) {
+    return "workspaces";
+  }
+
+  return "workspaces";
+}
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -28,9 +69,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       : activeOrgSlug;
 
   useEffect(() => {
-    if (!isPending && !session?.user) {
-      router.replace("/login");
-    }
+    if (isPending || session?.user) return;
+
+    // Soft navigations can briefly report a null session right after login.
+    // Re-check once before kicking the user back to /login.
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void authClient.getSession().then(({ data }) => {
+        if (cancelled) return;
+        if (!data?.user) router.replace("/login");
+      });
+    }, 50);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [isPending, session, router]);
 
   async function handleSignOut() {
@@ -88,19 +142,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <HomeNavLink href={homeHref} active={homeActive} />
             </div>
             {navOrgSlug ? (
-              <>
+              <SidebarAccordionGroup
+                activeId={sidebarSectionFromPath(pathname, navOrgSlug)}
+              >
                 <WorkspaceSwitcher orgSlug={navOrgSlug} />
                 <TeamsNav orgSlug={navOrgSlug} />
-                <OrgNav orgSlug={navOrgSlug} />
-              </>
+                <LaneNavPlaceholder orgSlug={navOrgSlug} />
+                <ManageNav orgSlug={navOrgSlug} />
+              </SidebarAccordionGroup>
             ) : null}
-            <LaneNavPlaceholder />
           </div>
 
           {/* User — pinned at bottom */}
           <div className="shrink-0 border-t border-line p-3">
             <div className="flex items-center gap-3 rounded-lg px-2 py-2">
-              <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-ink font-mono text-xs font-medium text-accent-fg">
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-ink font-mono text-xs font-medium text-surface">
                 {initials || "?"}
               </div>
               <div className="min-w-0">

@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 import { CircleNotch, WarningCircle } from "@phosphor-icons/react";
-import { signUp } from "@/lib/auth-client";
+import { authClient, signUp } from "@/lib/auth-client";
 import { useInviteGate } from "@/features/auth/hooks/use-invite-gate";
 import {
   hasFieldErrors,
@@ -19,7 +19,6 @@ import { AuthShell } from "./auth-shell";
 import { AuthField } from "./auth-field";
 
 export function SignupForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const nextPath = safeNextPath(searchParams.get("next"));
   const loginHref =
@@ -87,8 +86,16 @@ export function SignupForm() {
         return;
       }
 
-      router.push(nextPath);
-      router.refresh();
+      const { data: session } = await authClient.getSession();
+      if (!session?.user) {
+        setFormError(
+          "Account created, but the session did not stick. Try signing in.",
+        );
+        return;
+      }
+
+      window.location.assign(nextPath);
+      return;
     } catch {
       setFormError(
         "Unable to reach the server. Make sure the API is running on port 4000.",
